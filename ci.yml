@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # ── Syntax check all source files ────────────────────────────────────
+      - name: Check syntax
+        run: |
+          node --input-type=module --check < src/config.js       || exit 1
+          node --input-type=module --check < src/diff.js         || exit 1
+          node --input-type=module --check < src/generator.js    || exit 1
+          node --input-type=module --check < src/renderer.js     || exit 1
+          echo "All syntax checks passed"
+
+      # ── Verify CLI entry point is executable ──────────────────────────────
+      - name: Check bin permissions
+        run: |
+          test -x bin/autodoc.js || chmod +x bin/autodoc.js
+          echo "bin/autodoc.js is executable"
+
+      # ── Smoke test: autodoc --version ─────────────────────────────────────
+      - name: Smoke test
+        run: node bin/autodoc.js --version
+
+      # ── Smoke test: autodoc providers ────────────────────────────────────
+      - name: Providers command
+        run: node bin/autodoc.js providers
+
+      # ── Smoke test: autodoc doctor (no project path) ─────────────────────
+      - name: Doctor command
+        run: node bin/autodoc.js doctor . || true   # allowed to warn

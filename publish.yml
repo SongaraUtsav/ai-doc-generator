@@ -1,0 +1,63 @@
+name: Publish to npm
+
+# Triggers:
+#   - Manually via GitHub UI (workflow_dispatch) with a version bump type
+#   - Automatically when a release is published on GitHub
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type'
+        required: true
+        default: 'patch'
+        type: choice
+        options: [patch, minor, major]
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed to push the version bump commit
+
+    steps:
+      # ── Checkout ─────────────────────────────────────────────────────────
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── Setup Node with npm registry auth ────────────────────────────────
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      # ── Install deps ──────────────────────────────────────────────────────
+      - name: Install dependencies
+        run: npm ci
+
+      # ── Bump version (manual trigger only) ───────────────────────────────
+      - name: Bump version
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          npm version ${{ github.event.inputs.bump }} -m "chore: release v%s"
+          git push --follow-tags
+
+      # ── Publish to npm ────────────────────────────────────────────────────
+      - name: Publish
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # ── Post publish summary ──────────────────────────────────────────────
+      - name: Summary
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "### Published autodoc-ai@${VERSION} to npm" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Install: \`npm install -g autodoc-ai\`" >> $GITHUB_STEP_SUMMARY
