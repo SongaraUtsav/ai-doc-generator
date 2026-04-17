@@ -1,36 +1,14 @@
 import { Provider } from './base.js';
+import { PROVIDER_META } from '../config/constants.js';
 
-/**
- * Provider configuration metadata.
- */
-export const PROVIDER_META = {
-  name: 'openai',
-  envVar: 'OPENAI_API_KEY',
-  defaultModel: 'gpt-4o',
-  requiresKey: true,
-};
-
-/**
- * OpenAI provider implementation.
- */
 export class OpenAIProvider extends Provider {
-  /**
-   * @param {Object} cfg - Provider configuration with apiKey and model
-   * @param {Object} meta - Provider metadata
-   */
-  constructor(cfg, meta = PROVIDER_META) {
-    super(cfg, meta);
+  constructor(cfg) {
+    super(cfg, PROVIDER_META.openai);
     this.validateApiKey(cfg.apiKey);
     this.apiKey = cfg.apiKey;
-    this.model = cfg.model ?? meta.defaultModel;
+    this.model = cfg.model ?? PROVIDER_META.openai.defaultModel;
   }
 
-  /**
-   * Sends a completion request to OpenAI.
-   * @param {string} system - System prompt
-   * @param {string} user - User message
-   * @returns {Promise<string>} Completion response text
-   */
   async complete(system, user) {
     const { default: OpenAI } = await import('openai');
     const client = new OpenAI({ apiKey: this.apiKey });
@@ -38,6 +16,10 @@ export class OpenAIProvider extends Provider {
       model: this.model,
       messages: this.formatMessages(system, user),
     });
+
+    if (!res.choices?.length || !res.choices[0]?.message?.content) {
+      return '';
+    }
     return res.choices[0].message.content;
   }
 }

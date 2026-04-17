@@ -1,36 +1,14 @@
 import { Provider } from './base.js';
+import { PROVIDER_META } from '../config/constants.js';
 
-/**
- * Provider configuration metadata.
- */
-export const PROVIDER_META = {
-  name: 'claude',
-  envVar: 'ANTHROPIC_API_KEY',
-  defaultModel: 'claude-sonnet-4-20250514',
-  requiresKey: true,
-};
-
-/**
- * Anthropic Claude provider implementation.
- */
 export class ClaudeProvider extends Provider {
-  /**
-   * @param {Object} cfg - Provider configuration with apiKey and model
-   * @param {Object} meta - Provider metadata
-   */
-  constructor(cfg, meta = PROVIDER_META) {
-    super(cfg, meta);
+  constructor(cfg) {
+    super(cfg, PROVIDER_META.claude);
     this.validateApiKey(cfg.apiKey);
     this.apiKey = cfg.apiKey;
-    this.model = cfg.model ?? meta.defaultModel;
+    this.model = cfg.model ?? PROVIDER_META.claude.defaultModel;
   }
 
-  /**
-   * Sends a completion request to Claude.
-   * @param {string} system - System prompt
-   * @param {string} user - User message
-   * @returns {Promise<string>} Completion response text
-   */
   async complete(system, user) {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     const client = new Anthropic({ apiKey: this.apiKey });
@@ -40,6 +18,11 @@ export class ClaudeProvider extends Provider {
       system,
       messages: [{ role: 'user', content: user }],
     });
-    return msg.content[0].text;
+
+    if (!msg?.content?.length) {
+      return '';
+    }
+    const textBlock = msg.content.find(b => b.type === 'text' && b.text);
+    return textBlock?.text || msg.content[0]?.text || '';
   }
 }

@@ -1,40 +1,31 @@
-import { ClaudeProvider, PROVIDER_META as CLAUDE_META } from './claude.js';
-import { OpenAIProvider, PROVIDER_META as OPENAI_META } from './openai.js';
-import { GeminiProvider, PROVIDER_META as GEMINI_META } from './gemini.js';
-import { OllamaProvider, PROVIDER_META as OLLAMA_META } from './ollama.js';
+import { PROVIDER_META, VALID_PROVIDERS } from '../config/constants.js';
+import { ClaudeProvider } from './claude.js';
+import { OpenAIProvider } from './openai.js';
+import { GeminiProvider } from './gemini.js';
+import { NvidiaProvider } from './nvidia.js';
+import { OllamaProvider } from './ollama.js';
 
-const PROVIDER_CONFIG = {
-  claude: CLAUDE_META,
-  openai: OPENAI_META,
-  gemini: GEMINI_META,
-  ollama: OLLAMA_META,
+const PROVIDER_REGISTRY = {
+  claude: ClaudeProvider,
+  openai: OpenAIProvider,
+  gemini: GeminiProvider,
+  nvidia: NvidiaProvider,
+  ollama: OllamaProvider,
 };
 
-const VALID_PROVIDERS = Object.keys(PROVIDER_CONFIG);
-
-/**
- * Creates an LLM provider instance based on configuration.
- * @param {Object} config - Provider configuration object
- * @returns {Provider} Provider instance
- * @throws {Error} If provider name is invalid or API key is missing
- */
 export function createProvider(config) {
   const providerName = config.provider;
   if (!VALID_PROVIDERS.includes(providerName)) {
     throw new Error(`Unknown provider: "${providerName}". Valid: ${VALID_PROVIDERS.join(', ')}`);
   }
 
-  const cfg = PROVIDER_CONFIG[providerName];
-  const providerCfg = config.providers[providerName];
-
-  switch (providerName) {
-    case 'claude':
-      return new ClaudeProvider(providerCfg, cfg);
-    case 'openai':
-      return new OpenAIProvider(providerCfg, cfg);
-    case 'gemini':
-      return new GeminiProvider(providerCfg, cfg);
-    case 'ollama':
-      return new OllamaProvider(providerCfg, cfg);
+  const ProviderClass = PROVIDER_REGISTRY[providerName];
+  if (!ProviderClass) {
+    throw new Error(`Provider "${providerName}" not registered`);
   }
+
+  const providerCfg = config.providers?.[providerName] || {};
+  return new ProviderClass(providerCfg);
 }
+
+export { PROVIDER_META, VALID_PROVIDERS } from '../config/constants.js';

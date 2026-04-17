@@ -7,7 +7,7 @@ import { DotNetParser } from './dotnet.js';
 
 const PROJECT_TYPE_MAP = {
   'react-native': ReactNativeParser,
-  'react': TypeScriptParser,
+  'react': ReactNativeParser,
   'typescript': TypeScriptParser,
   'python': PythonParser,
   'dotnet': DotNetParser,
@@ -70,5 +70,5 @@ export async function createParser(config, projectPath, targetFiles = null) {
     : await resolveFiles(config, projectPath);
 
   const ParserClass = PROJECT_TYPE_MAP[type] || TypeScriptParser;
-  return new ParserClass(files, projectPath);
+  return new ParserClass(files, projectPath, config.verbose);
 }

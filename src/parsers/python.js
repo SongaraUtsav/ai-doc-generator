@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import { Parser } from './base.js';
 
 const EXTRACT_SCRIPT = `
@@ -16,16 +17,15 @@ def extract(path):
     funcs = []
     classes = []
 
-    for node in ast.walk(tree):
+    for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if not any(isinstance(n, ast.ClassDef) for n in ast.walk(tree) if node in ast.walk(n)):
-                funcs.append({
-                    "name": node.name,
-                    "args": [a.arg for a in node.args.args],
-                    "docstring": ast.get_docstring(node) or "",
-                    "async": isinstance(node, ast.AsyncFunctionDef),
-                    "private": node.name.startswith('_'),
-                })
+            funcs.append({
+                "name": node.name,
+                "args": [a.arg for a in node.args.args],
+                "docstring": ast.get_docstring(node) or "",
+                "async": isinstance(node, ast.AsyncFunctionDef),
+                "private": node.name.startswith('_'),
+            })
         elif isinstance(node, ast.ClassDef):
             methods = []
             for item in node.body:
@@ -47,31 +47,51 @@ def extract(path):
 print(json.dumps([extract(p) for p in sys.argv[1:]]))
 `;
 
-/**
- * Python parser implementation.
- */
+async function findPythonInterpreter() {
+  const { execFileSync } = await import('child_process');
+  const candidates = [
+    process.env.PYTHON,
+    'python3',
+    'python',
+    'py -3',
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    try {
+      const parts = candidate.split(/\s+/);
+      execFileSync(parts[0], [...parts.slice(1), '-c', 'print(1)'], { stdio: 'ignore' });
+      return { cmd: parts[0], args: parts.slice(1) };
+    } catch {
+      continue;
+    }
+  }
+  throw new Error('No Python interpreter found. Set PYTHON env var or install python3/python.');
+}
+
 export class PythonParser extends Parser {
-  /**
-   * @param {string[]} files - Array of Python file paths
-   * @param {string} projectPath - Project root directory
-   */
   constructor(files, projectPath) {
     super(files.filter(f => f.endsWith('.py')), projectPath);
   }
 
-  /**
-   * Extracts metadata from Python files using AST.
-   * @returns {Promise<Array>} Array of metadata entries
-   */
   async extract() {
-    const { execSync } = await import('child_process');
+    const { execFileSync } = await import('child_process');
 
-    const tmpScript = path.join(process.env.TMPDIR ?? '/tmp', '_autodoc_py_extract.py');
-    fs.writeFileSync(tmpScript, EXTRACT_SCRIPT, 'utf8');
+    let python;
+    try {
+      python = await findPythonInterpreter();
+    } catch (err) {
+      throw new Error(`Python interpreter not found: ${err.message}`);
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'autodoc-'));
+    const tmpScript = path.join(tmpDir, '_autodoc_py_extract.py');
+
+    await fs.promises.writeFile(tmpScript, EXTRACT_SCRIPT, 'utf8');
 
     try {
-      const out = execSync(`python3 "${tmpScript}" ${this.files.map(f => `"${f}"`).join(' ')}`, {
+      const out = execFileSync(python.cmd, [...python.args, tmpScript, ...this.files], {
         maxBuffer: 10 * 1024 * 1024,
+        encoding: 'utf8',
       }).toString();
       const parsed = JSON.parse(out);
       return parsed.map(entry => ({
@@ -79,7 +99,16 @@ export class PythonParser extends Parser {
         file: this.relativePath(entry.file),
       }));
     } catch (err) {
-      throw new Error(`Python extraction failed: ${err.message}`);
+      const stderr = err.stderr?.toString?.() || '';
+      const msg = stderr.trim() || err.message;
+      throw new Error(`Python extraction failed: ${msg}`);
+    } finally {
+      try {
+        await fs.promises.unlink(tmpScript);
+      } catch {}
+      try {
+        await fs.promises.rm(tmpDir, { recursive: true, force: true });
+      } catch {}
     }
   }
 }

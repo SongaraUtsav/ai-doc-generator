@@ -1,22 +1,19 @@
 import path from 'path';
 import { Parser } from './base.js';
 
-/**
- * TypeScript / React / React Native parser.
- */
+function getJsDocs(docs) {
+  return docs.map(d => d.getCommentText()).filter(Boolean).join('\n');
+}
+
+function isComponentName(name) {
+  return /^[A-Z][a-z]/.test(name) && !/^[A-Z0-9_]+$/.test(name);
+}
+
 export class TypeScriptParser extends Parser {
-  /**
-   * @param {string[]} files - Array of TypeScript file paths
-   * @param {string} projectPath - Project root directory
-   */
-  constructor(files, projectPath) {
-    super(files.filter(f => /\.(ts|tsx|js|jsx)$/.test(f)), projectPath);
+  constructor(files, projectPath, verbose = false) {
+    super(files.filter(f => /\.(ts|tsx|js|jsx)$/.test(f)), projectPath, verbose);
   }
 
-  /**
-   * Extracts metadata from TypeScript source files.
-   * @returns {Promise<Array>} Array of metadata entries
-   */
   async extract() {
     const { Project } = await import('ts-morph');
 
@@ -25,8 +22,12 @@ export class TypeScriptParser extends Parser {
       compilerOptions: { allowJs: true, allowSyntheticDefaultImports: true },
     });
 
+    const warnings = [];
+
     this.files.forEach(f => {
-      try { project.addSourceFileAtPath(f); } catch {}
+      try { project.addSourceFileAtPath(f); } catch (err) {
+        warnings.push(`Failed to parse ${f}: ${err.message}`);
+      }
     });
 
     const results = [];
@@ -42,7 +43,7 @@ export class TypeScriptParser extends Parser {
           params: fn.getParameters().map(p => ({ name: p.getName(), type: p.getType().getText() })),
           returnType: fn.getReturnType().getText(),
           async: fn.isAsync(),
-          jsdoc: fn.getJsDocs().map(d => d.getComment()).join('\n'),
+          jsdoc: getJsDocs(fn.getJsDocs()),
         });
       }
 
@@ -57,7 +58,7 @@ export class TypeScriptParser extends Parser {
           params: init.getParameters?.().map(p => ({ name: p.getName(), type: p.getType().getText() })) ?? [],
           returnType: init.getReturnType?.().getText() ?? 'unknown',
           async: init.isAsync?.() ?? false,
-          jsdoc: parent.getJsDocs?.().map(d => d.getComment()).join('\n') ?? '',
+          jsdoc: getJsDocs(parent.getJsDocs?.() || []),
         });
       }
 
@@ -65,13 +66,13 @@ export class TypeScriptParser extends Parser {
         if (!cls.isExported()) continue;
         entry.classes.push({
           name: cls.getName(),
-          jsdoc: cls.getJsDocs().map(d => d.getComment()).join('\n'),
-          methods: cls.getMethods().filter(m => m.getScope() === 'public' || !m.getScope()).map(m => ({
+          jsdoc: getJsDocs(cls.getJsDocs()),
+          methods: cls.getMethods().filter(m => m.getScope() === 'public').map(m => ({
             name: m.getName(),
             params: m.getParameters().map(p => ({ name: p.getName(), type: p.getType().getText() })),
             returnType: m.getReturnType().getText(),
             async: m.isAsync(),
-            jsdoc: m.getJsDocs().map(d => d.getComment()).join('\n'),
+            jsdoc: getJsDocs(m.getJsDocs()),
           })),
         });
       }
@@ -89,25 +90,21 @@ export class TypeScriptParser extends Parser {
       }
     }
 
-    return results;
+    return { entries: results, warnings };
   }
 }
 
-/**
- * React Native parser (extends TS, adds component detection).
- */
 export class ReactNativeParser extends TypeScriptParser {
-  /**
-   * Extracts metadata with React Native component detection.
-   * @returns {Promise<Array>} Array of metadata entries
-   */
   async extract() {
     const base = await super.extract();
-    return base.map(entry => ({
-      ...entry,
-      rnComponents: entry.functions
-        .filter(f => /^[A-Z]/.test(f.name))
-        .map(f => f.name),
-    }));
+    return {
+      entries: base.entries.map(entry => ({
+        ...entry,
+        rnComponents: entry.functions
+          .filter(f => isComponentName(f.name))
+          .map(f => f.name),
+      })),
+      warnings: base.warnings,
+    };
   }
 }

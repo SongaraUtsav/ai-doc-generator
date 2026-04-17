@@ -1,37 +1,20 @@
 import { Provider } from './base.js';
+import { PROVIDER_META } from '../config/constants.js';
 
-/**
- * Provider configuration metadata.
- */
-export const PROVIDER_META = {
-  name: 'ollama',
-  envVar: null,
-  defaultModel: 'codellama',
-  requiresKey: false,
-  defaultBaseUrl: 'http://localhost:11434',
-};
+const DEFAULT_TIMEOUT = 60000;
 
-/**
- * Ollama provider implementation (fully offline).
- */
 export class OllamaProvider extends Provider {
-  /**
-   * @param {Object} cfg - Provider configuration with baseUrl and model
-   * @param {Object} meta - Provider metadata
-   */
-  constructor(cfg, meta = PROVIDER_META) {
-    super(cfg, meta);
-    this.baseUrl = cfg.baseUrl ?? meta.defaultBaseUrl;
-    this.model = cfg.model ?? meta.defaultModel;
+  constructor(cfg) {
+    super(cfg, PROVIDER_META.ollama);
+    this.baseUrl = cfg.baseUrl ?? PROVIDER_META.ollama.defaultBaseUrl;
+    this.model = cfg.model ?? PROVIDER_META.ollama.defaultModel;
+    this.timeout = cfg.timeout ?? DEFAULT_TIMEOUT;
   }
 
-  /**
-   * Sends a completion request to Ollama.
-   * @param {string} system - System prompt
-   * @param {string} user - user message
-   * @returns {Promise<string>} Completion response text
-   */
   async complete(system, user) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+
     let res;
     try {
       res = await fetch(`${this.baseUrl}/api/chat`, {
@@ -42,13 +25,20 @@ export class OllamaProvider extends Provider {
           stream: false,
           messages: this.formatMessages(system, user),
         }),
+        signal: controller.signal,
       });
-    } catch {
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error(`Ollama request timed out after ${this.timeout}ms`, { cause: err });
+      }
       throw new Error(
-        `Cannot reach Ollama at ${this.baseUrl}.\n` +
-        'Make sure Ollama is running: https://ollama.ai'
+        `Cannot reach Ollama at ${this.baseUrl}.\nMake sure Ollama is running: https://ollama.ai`,
+        { cause: err }
       );
     }
+    clearTimeout(timeoutId);
+
     if (!res.ok) throw new Error(`Ollama responded ${res.status}: ${await res.text()}`);
     const data = await res.json();
     return data.message?.content ?? '';

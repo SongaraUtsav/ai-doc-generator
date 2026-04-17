@@ -2,16 +2,18 @@ import path from 'path';
 import fs from 'fs';
 
 /**
- * Base parser class for extracting code metadata.
- */
+   * Base parser class for extracting code metadata.
+   */
 export class Parser {
   /**
    * @param {string[]} files - Array of file paths to parse
    * @param {string} projectPath - Project root directory
+   * @param {boolean} [verbose=false] - Enable verbose output
    */
-  constructor(files, projectPath) {
+  constructor(files, projectPath, verbose = false) {
     this.files = files;
     this.projectPath = projectPath;
+    this.verbose = verbose;
   }
 
   /**
