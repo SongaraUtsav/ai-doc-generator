@@ -13,6 +13,13 @@ import { runDoctor }     from './commands/doctor.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
 
+function resolveProjectPath(input) {
+  const normalized = input.trim().replace(/[/\\]+$/, '');
+  return path.isAbsolute(normalized)
+    ? path.normalize(normalized)
+    : path.resolve(process.cwd(), normalized);
+}
+
 program
   .name('autodoc')
   .description('AI-powered documentation generator for any local project')
@@ -38,12 +45,7 @@ program
   .option('--dry-run',             'Print what would be generated without writing files')
   .option('--verbose',             'Show detailed logs')
   .action(async (projectPath, options) => {
-    // const resolvedPath = path.resolve(process.cwd(), projectPath);
-    const normalizedInput = projectPath.trim().replace(/[/\\]+$/, '');
-    const resolvedPath = path.isAbsolute(normalizedInput)
-      ? path.normalize(normalizedInput)
-      : path.resolve(process.cwd(), normalizedInput);
-    await runGenerate(resolvedPath, options);
+    await runGenerate(resolveProjectPath(projectPath), options);
   });
 
 // ─── autodoc init ─────────────────────────────────────────────────────────────
@@ -52,11 +54,7 @@ program
   .description('Scaffold a .autodoc.config.js with defaults (non-interactive)')
   .argument('[path]', 'Project directory', '.')
   .action(async (projectPath) => {
-    const normalizedInput = projectPath.trim().replace(/[/\\]+$/, '');
-    const resolvedPath = path.isAbsolute(normalizedInput)
-      ? path.normalize(normalizedInput)
-      : path.resolve(process.cwd(), normalizedInput);
-    await runInit(resolvedPath);
+    await runInit(resolveProjectPath(projectPath));
   });
 
 // ─── autodoc configure ────────────────────────────────────────────────────────
@@ -66,10 +64,7 @@ program
   .description('Interactive setup wizard — provider, model, output paths, CI')
   .argument('[path]', 'Project directory to configure', '.')
   .action(async (projectPath) => {
-    const normalizedInput = projectPath.trim().replace(/[/\\]+$/, '');
-    const resolvedPath = path.isAbsolute(normalizedInput)
-      ? path.normalize(normalizedInput)
-      : path.resolve(process.cwd(), normalizedInput);
+    const resolvedPath = resolveProjectPath(projectPath);
     if (!fs.existsSync(resolvedPath)) {
       console.error(chalk.red(`\nError: Path does not exist: ${resolvedPath}\n`));
       process.exit(1);
@@ -83,11 +78,7 @@ program
   .description('Check environment — Node, git, API keys, Ollama, Python')
   .argument('[path]', 'Project directory to check', '.')
   .action(async (projectPath) => {
-    const normalizedInput = projectPath.trim().replace(/[/\\]+$/, '');
-    const resolvedPath = path.isAbsolute(normalizedInput)
-      ? path.normalize(normalizedInput)
-      : path.resolve(process.cwd(), normalizedInput);
-    await runDoctor(resolvedPath);
+    await runDoctor(resolveProjectPath(projectPath));
   });
 
 // ─── autodoc providers ────────────────────────────────────────────────────────
