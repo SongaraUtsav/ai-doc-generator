@@ -1,5 +1,3 @@
-// import fs from "fs";
-
 const SYSTEM_PROMPT = `You are a senior technical writer generating developer documentation from source code metadata.
 
 Given extracted code metadata (functions, classes, methods, params, return types, existing docs), produce exactly three sections:
@@ -34,8 +32,6 @@ Rules:
 - Infer intent from parameter names and types where docs are absent.
 - Wrap all code examples in fenced code blocks with language tags.
 - Do NOT include any text before ### README.`;
-
-// const SYSTEM_PROMPT = fs.readFileSync("./prompt/prompt.md", { encoding: "utf8" });
 
 const DIFF_SYSTEM_PROMPT = `${SYSTEM_PROMPT}
 
